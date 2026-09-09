@@ -101,6 +101,17 @@
                 }
             })();
 
+            /* ─────────────────────────────────────────────────────────
+             * FIELD PATCH STORYBOARD
+             *
+             *    0ms   matching preview fields receive saved text
+             *  140ms   subtle opacity settle completes without a reload
+             * ───────────────────────────────────────────────────────── */
+            const FIELD_PATCH_MOTION = {
+                duration: 140,
+                easing: 'cubic-bezier(0.2, 0, 0, 1)',
+            };
+
             window.PilotCms = window.PilotCms || {};
             window.PilotCms.livePreview = {
                 async render(payload, options = {}) {
@@ -220,6 +231,28 @@
                 return true;
             };
 
+            const patchPreviewField = ({ blockId, fieldKey, value }) => {
+                const fields = Array.from(document.querySelectorAll('[data-pilot-editable="field"]'))
+                    .filter((element) => element.dataset.pilotBlockId === String(blockId)
+                        && element.dataset.pilotField === String(fieldKey));
+
+                fields.forEach((element) => {
+                    const nextValue = value == null ? '' : String(value);
+
+                    element.textContent = nextValue;
+                    element.dataset.pilotOriginalValue = nextValue;
+
+                    if (! window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                        element.animate?.([
+                            { opacity: 0.72 },
+                            { opacity: 1 },
+                        ], FIELD_PATCH_MOTION);
+                    }
+                });
+
+                return fields.length > 0;
+            };
+
             preparePreviewToolbars();
 
             const initialSelectedBlockId = new URLSearchParams(window.location.search).get('pilot_selected_block');
@@ -239,6 +272,16 @@
                 if (event.data?.type === 'pilot-preview-scroll-to-block') {
                     scrollBlockIntoView(event.data.blockId);
                 }
+
+                if (event.data?.type === 'pilot-preview-field-patch') {
+                    const patched = patchPreviewField(event.data);
+
+                    window.parent.postMessage({
+                        type: 'pilot-preview-field-patched',
+                        patchId: event.data.patchId,
+                        patched,
+                    }, parentOrigin);
+                }
             });
 
             if (window.parent !== window) {
@@ -246,6 +289,19 @@
                     type: 'pilot-preview-ready',
                 }, parentOrigin);
             }
+
+            document.addEventListener('keydown', (event) => {
+                if (window.parent === window
+                    || ! (event.metaKey || event.ctrlKey)
+                    || (event.code !== 'Backslash' && event.key !== '\\')) {
+                    return;
+                }
+
+                event.preventDefault();
+                window.parent.postMessage({
+                    type: 'pilot-preview-toggle-panels',
+                }, parentOrigin);
+            });
 
             document.addEventListener('click', (event) => {
                 const toolbarButton = event.target.closest('[data-pilot-action]');

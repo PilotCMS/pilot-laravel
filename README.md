@@ -7,7 +7,7 @@ This package is intended for Laravel applications that consume Pilot-managed con
 ## Requirements
 
 - PHP 8.0.2 or higher
-- Laravel 9.2, 10, 11, or 12
+- Laravel 9.2, 10, 11, 12, or 13
 
 ## Installation
 
@@ -15,7 +15,7 @@ Pilot Laravel is an adapter, so it does not install database tables, register a 
 
 ### 1. Install the package
 
-Until a tagged release is available, add the GitHub repository to your application's `composer.json`:
+Add the GitHub repository to your application's `composer.json`:
 
 ```json
 {
@@ -31,7 +31,7 @@ Until a tagged release is available, add the GitHub repository to your applicati
 Require the package:
 
 ```bash
-composer require pilot/laravel:dev-main
+composer require pilot/laravel:^0.1.1
 ```
 
 Laravel will auto-discover the service provider and facade.
