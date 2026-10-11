@@ -17,6 +17,7 @@ class Content extends Model
         'scheduled_for' => 'datetime',
         'review_requested_at' => 'datetime',
         'meta' => 'array',
+        'tags' => 'array',
     ];
 
     public function space(): BelongsTo

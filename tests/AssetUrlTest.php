@@ -8,6 +8,15 @@ use Pilot\Laravel\Support\AssetUrl;
 
 class AssetUrlTest extends TestCase
 {
+    public function test_it_uses_the_configured_scheme_only_for_its_own_host(): void
+    {
+        config(['pilot.assets.base_url' => 'https://cms.example.com']);
+        $assets = app(AssetUrl::class);
+        $this->assertSame('https://cms.example.com/assets/42/hero.jpg?v=abc', $assets->url('http://cms.example.com/assets/42/hero.jpg?v=abc'));
+        $this->assertSame('http://other.example.com/image.jpg', $assets->url('http://other.example.com/image.jpg'));
+        $this->assertSame('http://cms.example.com:8080/image.jpg', $assets->url('http://cms.example.com:8080/image.jpg'));
+    }
+
     public function test_it_builds_a_pilot_image_transformation_url(): void
     {
         config(['pilot.assets.base_url' => 'https://cms.example.com']);
@@ -91,5 +100,18 @@ class AssetUrlTest extends TestCase
 
         $this->assertStringContainsString('background-image: url(&#039;/assets/42/hero.jpg?size=1600x900&#039;)', $html);
         $this->assertStringContainsString('background-position: 25% 75%;', $html);
+    }
+
+    public function test_image_component_accepts_metadata_and_html_attributes(): void
+    {
+        config(['pilot.assets.base_url' => 'https://cms.example.com']);
+        $image = ['url' => '/assets/42/hero.jpg', 'alt' => 'Montana scenery', 'focal_x' => 20, 'focal_y' => 70];
+        $formatted = app(AssetUrl::class)->formatted($image);
+        $this->assertSame('20% 70%', $formatted['object_position']);
+        $html = Blade::render('<x-pilot::media.image :image="$image" width="800" height="450" class="card-photo" loading="eager" />', compact('image'));
+        $this->assertStringContainsString('alt="Montana scenery"', $html);
+        $this->assertStringContainsString('class="card-photo"', $html);
+        $this->assertStringContainsString('loading="eager"', $html);
+        $this->assertStringContainsString('size=800x450', $html);
     }
 }

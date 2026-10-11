@@ -34,7 +34,10 @@ class ContentPayload
             contentType: $content->contentType?->key,
             status: $content->status,
             publishedAt: $content->published_at?->toIso8601String(),
-            meta: $content->meta ?? [],
+            meta: array_replace($content->meta ?? [], [
+                'tags' => $content->tags ?? [],
+                'updated_at' => $content->updated_at?->toIso8601String(),
+            ]),
             blocks: $content->blocks
                 ->sortBy('position')
                 ->map(fn (Model $block): BlockPayload => BlockPayload::fromModel($block, $locale, [$content->type]))
@@ -68,6 +71,17 @@ class ContentPayload
                 ->values(),
             source: 'headless',
         );
+    }
+
+    public function field(string $field, mixed $default = null): mixed
+    {
+        return data_get($this->meta['fields'] ?? [], $field, $default);
+    }
+
+    /** @return Collection<int, BlockPayload> */
+    public function blocksInSlot(string $slot = 'body'): Collection
+    {
+        return $this->blocks->filter(fn (BlockPayload $block) => $block->field('_pilot_slot', 'body') === $slot)->values();
     }
 
     /**

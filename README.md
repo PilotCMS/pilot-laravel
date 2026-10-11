@@ -60,7 +60,7 @@ composer require pilot/laravel:@dev
 
 ### 2. Choose how the application receives content
 
-For the query API, the package reads Pilot's `spaces`, `contents`, `content_types`, `blocks`, and `block_types` tables through Laravel's default database connection. Configure that connection with Laravel's normal `DB_*` environment variables. The package does not run migrations or modify your database schema.
+For the query API, the package reads Pilot's `spaces`, `contents`, `content_types`, `blocks`, and `block_types` tables through `pilot.connection`, falling back to Laravel's default database connection. Set `PILOT_DB_CONNECTION` to a named Laravel connection when the CMS and application use separate databases. You may also override the connection for an individual query with `Pilot::content()->onConnection('cms')`. Configure that connection with Laravel's normal `DB_*` environment variables. The package does not run migrations or modify your database schema.
 
 If your application already retrieves headless content through an API client, you do not need the shared database query API. Pass the resulting array directly to the renderer:
 
@@ -436,3 +436,47 @@ composer require pilot/laravel:^0.1
 ## License
 
 MIT
+
+### Rich text
+
+Render native HTML fields with `{{ pilotRichText($data['content'] ?? '') }}`. The helper returns an `HtmlString`; the PHP equivalent is `Pilot\Laravel\Support\RichText::render($value)`. Document arrays are also supported when converting existing content into native HTML.
+
+## Links, content collections, and fields
+
+Normalize native scalar or structured link fields with `pilotLink($value)`. Optional query parameters merge with the existing query and preserve fragments; mail, telephone, and anchor links remain unchanged. `pilotLinkTarget($value)` reads the target from scalar or nested link values, defaulting to `_self`.
+
+```blade
+<a href="{{ pilotLink($data['link'], ['utm_medium' => 'button']) }}"
+   target="{{ pilotLinkTarget($data['link']) }}">Explore</a>
+```
+
+Collection queries retain Eloquent models and Laravel pagination:
+
+```php
+$pages = Pilot::content()
+    ->whenPreviewing()
+    ->withBlocks()
+    ->inFolder('trip-ideas')
+    ->whereAnyTag(['hiking', 'winter'])
+    ->latest()
+    ->orderBy('id')
+    ->paginate(12);
+
+$pages->through(fn ($content) => $content->toPayload());
+```
+
+`get()`, `limit()`, and `orderBy()` are also available. `latest()` defaults to `published_at`. `whereAnyTag()` accepts an array or comma-separated string, matches any selected tag, and returns no results for an empty selection. `inFolder()` includes the section itself and slash-delimited descendants, treating SQL wildcard characters literally. `builder()` remains available for advanced Eloquent queries.
+
+Renderable payloads expose nested fields with `$content->field('seo.title', 'Default title')` and named block slots with `$content->blocksInSlot('header_menu')`. Blocks without an explicit `_pilot_slot` belong to `body`. Model payloads include tags and modification timestamps in `meta['tags']` and `meta['updated_at']`.
+
+For reusable image markup without the default image block wrapper:
+
+```blade
+<x-pilot::media.image :image="$image" :width="800" :height="450"
+    :options="['format' => 'auto', 'quality' => 75]"
+    sizes="(min-width: 768px) 50vw, 100vw" class="card-photo" />
+```
+
+The image component accepts HTML attributes, responsive candidate widths, and `eager` loading. Structured image values can provide `url`, `alt`, `focal_x`, and `focal_y`; locale-keyed image values remain supported. Block focal fields override asset metadata in `pilotAssetFormatted()`. Server-generated crops continue to use the focal point stored in Pilot Core.
+
+Native HTML rich-text strings remain unchanged. Document conversion emits semantic headings, supports anchors, escapes attributes, and rejects script URLs in document links and images. Native HTML and authored embed/code blocks are trusted CMS content; this renderer is not an HTML sanitizer.

@@ -176,6 +176,23 @@
             document.addEventListener('click', disablePreviewLinkNavigation, true);
 
             const ensurePreviewToolbar = (editable) => {
+                // Transparent layout wrappers have no box; attach editing controls to their visual root.
+                if (getComputedStyle(editable).display === 'contents') {
+                    const roots = Array.from(editable.children).filter(element => !element.classList.contains('pilot-preview-toolbar'));
+                    const visualRoot = roots.sort((left, right) => {
+                        const a = left.getBoundingClientRect();
+                        const b = right.getBoundingClientRect();
+                        return (b.width * b.height) - (a.width * a.height);
+                    })[0];
+                    if (visualRoot && !visualRoot.hasAttribute('data-pilot-editable')) {
+                        Array.from(editable.attributes).filter(attribute => attribute.name.startsWith('data-pilot-')).forEach(attribute => {
+                            visualRoot.setAttribute(attribute.name, attribute.value);
+                            editable.removeAttribute(attribute.name);
+                        });
+                        editable = visualRoot;
+                    }
+                }
+
                 if (editable.querySelector(':scope > .pilot-preview-toolbar')) {
                     return;
                 }

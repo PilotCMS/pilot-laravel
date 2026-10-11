@@ -2,6 +2,8 @@
 
 namespace Pilot\Laravel\Support;
 
+use Pilot\Laravel\Models\Asset;
+
 class AssetUrl
 {
     public function url(mixed $path): string
@@ -13,6 +15,12 @@ class AssetUrl
         }
 
         if ($this->isAbsoluteUrl($path)) {
+            $baseUrl = $this->baseUrl();
+            if ($baseUrl !== null && parse_url($path, PHP_URL_HOST) === parse_url($baseUrl, PHP_URL_HOST)
+                && parse_url($path, PHP_URL_PORT) === parse_url($baseUrl, PHP_URL_PORT)) {
+                $path = preg_replace('#^https?://#i', parse_url($baseUrl, PHP_URL_SCHEME).'://', $path);
+            }
+
             return $path;
         }
 
@@ -31,8 +39,8 @@ class AssetUrl
      */
     public function formatted(mixed $path, array $data = [], string $field = 'image'): array
     {
-        $focalX = $this->focalValue($data[$field.'_focal_x'] ?? null);
-        $focalY = $this->focalValue($data[$field.'_focal_y'] ?? null);
+        $focalX = $this->focalValue($data[$field.'_focal_x'] ?? data_get($path, 'focal_x'));
+        $focalY = $this->focalValue($data[$field.'_focal_y'] ?? data_get($path, 'focal_y'));
         $position = $focalX.'% '.$focalY.'%';
         $url = $this->url($path);
 
@@ -167,7 +175,13 @@ class AssetUrl
 
     protected function normalizePath(mixed $path): ?string
     {
+        if ($path instanceof Asset) {
+            return $path->imageUrl(1280, 720);
+        }
         if (is_array($path)) {
+            if (isset($path['url']) || isset($path['src']) || isset($path['href'])) {
+                return $this->normalizePath($path['url'] ?? $path['src'] ?? $path['href']);
+            }
             $locale = config('pilot.default_locale', app()->getLocale());
             $path = $path[$locale] ?? reset($path);
         }

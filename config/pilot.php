@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'connection' => env('PILOT_DB_CONNECTION'),
     'default_space' => env('PILOT_DEFAULT_SPACE', 'website'),
     'home_slug' => env('PILOT_HOME_SLUG', 'home'),
     'default_locale' => env('PILOT_DEFAULT_LOCALE', env('APP_LOCALE', 'en')),

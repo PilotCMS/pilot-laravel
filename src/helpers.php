@@ -2,8 +2,10 @@
 
 use Illuminate\Support\HtmlString;
 use Pilot\Laravel\Support\AssetUrl;
+use Pilot\Laravel\Support\ContentLink;
 use Pilot\Laravel\Support\ContentPayload;
 use Pilot\Laravel\Support\ContentRenderer;
+use Pilot\Laravel\Support\RichText;
 
 if (! function_exists('pilotBlocks')) {
     function pilotBlocks(ContentPayload $content, ?string $view = null): HtmlString
@@ -69,5 +71,26 @@ if (! function_exists('pilotAssetsFormatted')) {
     function pilotAssetsFormatted(mixed $path, array $data = [], string $field = 'image'): array
     {
         return pilotAssetFormatted($path, $data, $field);
+    }
+}
+
+if (! function_exists('pilotRichText')) {
+    function pilotRichText(mixed $content): HtmlString
+    {
+        return new HtmlString(RichText::render($content));
+    }
+}
+
+if (! function_exists('pilotLink')) {
+    function pilotLink(mixed $link, array $parameters = []): string
+    {
+        return ContentLink::url($link, $parameters);
+    }
+}
+
+if (! function_exists('pilotLinkTarget')) {
+    function pilotLinkTarget(mixed $link): string
+    {
+        return ContentLink::target($link);
     }
 }
