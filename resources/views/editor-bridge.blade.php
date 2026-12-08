@@ -5,7 +5,7 @@
             outline: 1px solid transparent;
             outline-offset: 3px;
             cursor: pointer;
-            transition: outline-color 120ms ease, box-shadow 120ms ease, background-color 120ms ease;
+            transition: outline-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
         }
 
         [data-pilot-editable="block"]:hover {
@@ -15,9 +15,9 @@
 
         [data-pilot-editable="block"][data-pilot-selected="true"] {
             position: relative;
-            outline: 2px solid #14b8a6;
+            outline: 1px solid #14b8a6;
             border-color: #00b3b0 !important;
-            box-shadow: 0 0 0 6px rgba(20, 184, 166, 0.12);
+            box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.08);
         }
 
         [data-pilot-editable="block"]::before {
@@ -26,7 +26,10 @@
             top: -28px;
             left: 0;
             z-index: 2147483646;
-            display: none;
+            display: block;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 180ms ease, visibility 180ms ease;
             border-radius: 6px;
             background: #0f172a;
             padding: 4px 8px;
@@ -37,17 +40,24 @@
 
         [data-pilot-editable="block"]:hover::before,
         [data-pilot-editable="block"][data-pilot-selected="true"]::before {
-            display: block;
+            opacity: 1;
+            visibility: visible;
         }
 
-        [data-pilot-editable="block"][data-pilot-selected="true"]::after {
+        [data-pilot-editable="block"]::after {
             content: '';
             position: absolute;
             inset: -2px;
-            border: 2px solid #00b3b0;
+            border: 1px solid rgba(0, 179, 176, 0.65);
+            opacity: 0;
+            transition: opacity 180ms ease;
             border-radius: inherit;
             pointer-events: none;
             z-index: 50;
+        }
+
+        [data-pilot-editable="block"][data-pilot-selected="true"]::after {
+            opacity: 1;
         }
 
         .pilot-preview-toolbar {
@@ -55,7 +65,11 @@
             top: -34px;
             right: 0;
             z-index: 2147483647;
-            display: none;
+            display: flex;
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+            transition: opacity 180ms ease, visibility 180ms ease;
             align-items: center;
             gap: 2px;
             border: 1px solid #e2e8f0;
@@ -67,7 +81,9 @@
 
         [data-pilot-editable="block"]:hover > .pilot-preview-toolbar,
         [data-pilot-editable="block"][data-pilot-selected="true"] > .pilot-preview-toolbar {
-            display: flex;
+            opacity: 1;
+            visibility: visible;
+            pointer-events: auto;
         }
 
         .pilot-preview-toolbar button {
@@ -87,6 +103,14 @@
         .pilot-preview-toolbar button:hover {
             background: #f0fdfa;
             color: #0d9488;
+        }
+        @media (prefers-reduced-motion: reduce) {
+            [data-pilot-editable="block"],
+            [data-pilot-editable="block"]::before,
+            [data-pilot-editable="block"]::after,
+            .pilot-preview-toolbar {
+                transition: none;
+            }
         }
     </style>
     <script>
@@ -217,7 +241,9 @@
             const syncSelectedBlock = (blockId) => {
                 preparePreviewToolbars();
                 document.querySelectorAll('[data-pilot-selected="true"]').forEach((element) => {
-                    element.removeAttribute('data-pilot-selected');
+                    if (element.dataset.pilotBlockId !== String(blockId)) {
+                        element.removeAttribute('data-pilot-selected');
+                    }
                 });
 
                 if (! blockId) {
@@ -231,7 +257,13 @@
                 });
             };
 
-            const scrollBlockIntoView = (blockId) => {
+            /* SELECTION STORYBOARD
+             *   0ms   keep visible blocks anchored; reveal only clipped content
+             * 180ms   outline, label and toolbar settle without a layout change
+             */
+            const SELECTION_MOTION = { focusInset: 48 };
+
+            const scrollBlockIntoView = (blockId, behavior = 'smooth') => {
                 if (! blockId) {
                     return false;
                 }
@@ -243,7 +275,25 @@
                     return false;
                 }
 
-                block.scrollIntoView({ block: 'center', inline: 'nearest' });
+                const bounds = block.getBoundingClientRect();
+                const inset = Math.min(SELECTION_MOTION.focusInset, window.innerHeight / 4);
+                const bottom = window.innerHeight - inset;
+                const visible = Math.min(bounds.bottom, bottom) - Math.max(bounds.top, inset);
+                const comfortablyVisible = Math.min(bounds.height, bottom - inset);
+                const oversized = bounds.height > bottom - inset;
+
+                if ((bounds.top >= inset && bounds.bottom <= bottom)
+                    || (oversized && visible >= comfortablyVisible / 2)) {
+                    return true;
+                }
+
+                const delta = bounds.top < inset || oversized
+                    ? bounds.top - inset
+                    : bounds.bottom - bottom;
+                window.scrollTo({
+                    top: Math.max(0, window.scrollY + delta),
+                    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : behavior,
+                });
 
                 return true;
             };
@@ -275,7 +325,7 @@
             const initialSelectedBlockId = new URLSearchParams(window.location.search).get('pilot_selected_block');
 
             syncSelectedBlock(initialSelectedBlockId);
-            scrollBlockIntoView(initialSelectedBlockId);
+            scrollBlockIntoView(initialSelectedBlockId, 'instant');
 
             window.addEventListener('message', (event) => {
                 if (parentOrigin !== '*' && event.origin !== parentOrigin) {
@@ -284,6 +334,14 @@
 
                 if (event.data?.type === 'pilot-preview-sync-selected-block') {
                     syncSelectedBlock(event.data.blockId);
+                }
+
+                if (event.data?.type === 'pilot-preview-restore-scroll') {
+                    const { x, y } = event.data.position ?? {};
+
+                    if (Number.isFinite(x) && Number.isFinite(y)) {
+                        window.scrollTo({ left: x, top: y, behavior: 'instant' });
+                    }
                 }
 
                 if (event.data?.type === 'pilot-preview-scroll-to-block') {
