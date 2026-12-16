@@ -359,11 +359,68 @@
                 }
             });
 
+            // Page readiness is independent of optional, lazy, or broken media.
+            const waitForPreviewImage = (image) => image.complete
+                ? Promise.resolve(image.naturalWidth > 0)
+                : new Promise(resolve => {
+                    image.addEventListener('load', () => resolve(true), { once: true });
+                    image.addEventListener('error', () => resolve(false), { once: true });
+                });
+            const inPreviewViewport = element => {
+                const bounds = element.getBoundingClientRect();
+                return bounds.width > 0 && bounds.height > 0
+                    && bounds.bottom >= 0 && bounds.top <= window.innerHeight + 200;
+            };
             if (window.parent !== window) {
-                window.parent.postMessage({
-                    type: 'pilot-preview-ready',
-                }, parentOrigin);
+                window.parent.postMessage({ type: 'pilot-preview-document-ready' }, parentOrigin);
+                const media = Array.from(document.querySelectorAll('main img')).filter(image => {
+                    const hasSource = image.currentSrc || image.getAttribute('src') || image.getAttribute('srcset');
+                    // Browsers may defer lazy images indefinitely inside a hidden replacement frame.
+                    return hasSource && inPreviewViewport(image) && (image.loading !== 'lazy' || image.complete);
+                });
+                const readiness = media.map(waitForPreviewImage);
+                document.querySelectorAll('main [style*=background-image]').forEach(element => {
+                    if (!inPreviewViewport(element)) return;
+                    const matches = element.style.backgroundImage.matchAll(/url\(["']?([^"')]+)["']?\)/g);
+                    for (const match of matches) {
+                        const image = new Image();
+                        image.src = match[1];
+                        readiness.push(waitForPreviewImage(image));
+                    }
+                });
+                let announced = false;
+                const reportMediaReadiness = mediaIncomplete => {
+                    window.parent.postMessage({
+                        type: announced ? 'pilot-preview-media-status' : 'pilot-preview-ready',
+                        renderReady: true,
+                        mediaIncomplete,
+                    }, parentOrigin);
+                    announced = true;
+                };
+                // Give replacement media a short head start, but never gate a whole page on it.
+                const mediaDeadline = setTimeout(() => reportMediaReadiness(true), 1200);
+                Promise.all(readiness).then(results => {
+                    clearTimeout(mediaDeadline);
+                    reportMediaReadiness(results.some(loaded => !loaded));
+                });
             }
+
+            // Share scroll position without requiring same-origin frame access.
+            let scrollReportPending = false;
+            const reportPreviewScroll = () => {
+                scrollReportPending = false;
+                if (window.parent !== window) window.parent.postMessage({
+                    type: 'pilot-preview-scroll',
+                    position: { x: window.scrollX, y: window.scrollY },
+                }, parentOrigin);
+            };
+            window.addEventListener('scroll', () => {
+                if (!scrollReportPending) {
+                    scrollReportPending = true;
+                    requestAnimationFrame(reportPreviewScroll);
+                }
+            }, { passive: true });
+            reportPreviewScroll();
 
             document.addEventListener('keydown', (event) => {
                 if (window.parent === window
